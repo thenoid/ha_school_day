@@ -43,10 +43,15 @@ def make_entry(data, version=3):
 
 
 def form_defaults(result):
-    return {
-        key.schema: (key.description or {}).get("suggested_value", key.default())
-        for key in result["data_schema"].schema
-    }
+    values = {}
+    for key in result["data_schema"].schema:
+        description = key.description or {}
+        values[key.schema] = (
+            description["suggested_value"]
+            if "suggested_value" in description
+            else key.default()
+        )
+    return values
 
 
 class SettingsTests(unittest.IsolatedAsyncioTestCase):
