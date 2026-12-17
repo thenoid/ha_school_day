@@ -8,9 +8,13 @@
           "name": "School name",
           "urls": "Calendar source URLs (ICS or Vega)",
           "school_years": "Configured school-year ranges",
+          "no_school_ranges": "No School date overrides",
           "no_school_patterns": "No-school event patterns",
           "last_day_patterns": "Last-day event patterns",
           "first_day_patterns": "First-day event patterns"
+        },
+        "data_description": {
+          "no_school_ranges": "Enter one range per line as YYYY-MM-DD to YYYY-MM-DD. Both dates are included."
         }
       },
       "reconfigure": {
@@ -20,16 +24,21 @@
           "name": "School name",
           "urls": "Calendar source URLs (ICS or Vega)",
           "school_years": "Configured school-year ranges",
+          "no_school_ranges": "No School date overrides",
           "no_school_patterns": "No-school event patterns",
           "last_day_patterns": "Last-day event patterns",
           "first_day_patterns": "First-day event patterns"
+        },
+        "data_description": {
+          "no_school_ranges": "Enter one range per line as YYYY-MM-DD to YYYY-MM-DD. Both dates are included. Clear this field to remove all overrides."
         }
       }
     },
     "error": {
       "no_name": "Add a school name.",
       "no_urls": "Add at least one calendar source URL.",
-      "invalid_school_years": "School-year ranges must be formatted like `2025-08-12 to 2026-05-22`, one per line."
+      "invalid_school_years": "School-year ranges must be formatted like `2025-08-12 to 2026-05-22`, one per line.",
+      "invalid_no_school_ranges": "Use YYYY-MM-DD to YYYY-MM-DD, one range per line. The end date must be on or after the start date."
     }
   },
   "entity": {

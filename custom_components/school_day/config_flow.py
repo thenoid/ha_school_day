@@ -9,12 +9,13 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 
-from .calendar import parse_event_patterns, parse_school_years
+from .calendar import parse_date_ranges, parse_event_patterns
 from .const import (
     CONF_FIRST_DAY_PATTERNS,
     CONF_LAST_DAY_PATTERNS,
     CONF_NAME,
     CONF_NO_SCHOOL_PATTERNS,
+    CONF_NO_SCHOOL_RANGES,
     CONF_SCHOOL_YEARS,
     CONF_URLS,
     DEFAULT_FIRST_DAY_PATTERNS,
@@ -23,6 +24,8 @@ from .const import (
     DEFAULT_NO_SCHOOL_PATTERNS,
     DOMAIN,
 )
+
+DATE_RANGE_FIELDS = (CONF_SCHOOL_YEARS, CONF_NO_SCHOOL_RANGES)
 
 
 class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -39,7 +42,7 @@ class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Edit calendar sources and patterns without replacing the entry."""
+        """Edit calendar settings on an existing entry."""
         return await self._async_step_settings("reconfigure", user_input)
 
     async def _async_step_settings(
@@ -51,10 +54,12 @@ class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         defaults = {
             CONF_NAME: data.get(CONF_NAME, entry.title if entry else DEFAULT_NAME),
             CONF_URLS: "\n".join(data.get(CONF_URLS, [])),
-            CONF_SCHOOL_YEARS: "\n".join(
-                f"{year['start']} to {year['end']}"
-                for year in data.get(CONF_SCHOOL_YEARS, [])
-            ),
+            **{
+                key: "\n".join(
+                    f"{item['start']} to {item['end']}" for item in data.get(key, [])
+                )
+                for key in DATE_RANGE_FIELDS
+            },
             CONF_NO_SCHOOL_PATTERNS: "\n".join(
                 data.get(CONF_NO_SCHOOL_PATTERNS, DEFAULT_NO_SCHOOL_PATTERNS)
             ),
@@ -69,17 +74,23 @@ class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             defaults.update(user_input)
+            defaults[CONF_NO_SCHOOL_RANGES] = user_input.get(CONF_NO_SCHOOL_RANGES, "")
             name = user_input[CONF_NAME].strip()
             urls = [
                 line.strip()
                 for line in user_input[CONF_URLS].splitlines()
                 if line.strip()
             ]
-            try:
-                school_years = parse_school_years(user_input.get(CONF_SCHOOL_YEARS, ""))
-            except ValueError:
-                errors[CONF_SCHOOL_YEARS] = "invalid_school_years"
-            else:
+            ranges = {}
+            for key in DATE_RANGE_FIELDS:
+                try:
+                    ranges[key] = [
+                        {"start": item.start.isoformat(), "end": item.end.isoformat()}
+                        for item in parse_date_ranges(user_input.get(key, ""))
+                    ]
+                except ValueError:
+                    errors[key] = f"invalid_{key}"
+            if not errors:
                 if not urls:
                     errors[CONF_URLS] = "no_urls"
                 elif not name:
@@ -100,13 +111,7 @@ class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     settings = {
                         CONF_NAME: name,
                         CONF_URLS: urls,
-                        CONF_SCHOOL_YEARS: [
-                            {
-                                "start": school_year.start.isoformat(),
-                                "end": school_year.end.isoformat(),
-                            }
-                            for school_year in school_years
-                        ],
+                        **ranges,
                         CONF_NO_SCHOOL_PATTERNS: list(no_school_patterns),
                         CONF_LAST_DAY_PATTERNS: list(last_day_patterns),
                         CONF_FIRST_DAY_PATTERNS: list(first_day_patterns),
@@ -129,6 +134,12 @@ class SchoolDayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                     vol.Optional(
                         CONF_SCHOOL_YEARS, default=defaults[CONF_SCHOOL_YEARS]
+                    ): selector.TextSelector(
+                        selector.TextSelectorConfig(multiline=True)
+                    ),
+                    vol.Optional(
+                        CONF_NO_SCHOOL_RANGES,
+                        description={"suggested_value": defaults[CONF_NO_SCHOOL_RANGES]},
                     ): selector.TextSelector(
                         selector.TextSelectorConfig(multiline=True)
                     ),

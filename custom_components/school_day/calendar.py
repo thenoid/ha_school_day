@@ -27,14 +27,14 @@ class SchoolCalendarEvent:
 
 
 @dataclass(frozen=True)
-class SchoolYear:
-    """A statically configured student school-year range."""
+class DateRange:
+    """An inclusive range of local calendar dates."""
 
     start: date
     end: date
 
     def contains(self, day: date) -> bool:
-        """Return whether a date is inside the school year."""
+        """Return whether a date is within the range."""
         return self.start <= day <= self.end
 
     @property
@@ -98,8 +98,10 @@ def parse_ics_calendar(ics_text: str) -> list[SchoolCalendarEvent]:
 def compute_school_day_state(
     events: list[SchoolCalendarEvent],
     today: date,
-    school_years: list[SchoolYear] | None = None,
+    school_years: list[DateRange] | None = None,
     patterns: SchoolDayPatterns | None = None,
+    *,
+    no_school_ranges: tuple[DateRange, ...] = (),
 ) -> SchoolDayState:
     """Compute school-day, no-school, and summer-vacation flags."""
     school_years = school_years or []
@@ -123,7 +125,12 @@ def compute_school_day_state(
     else:
         summer_vacation = False
 
-    no_school = no_school_event or summer_vacation or _is_weekend(today)
+    no_school = (
+        no_school_event
+        or summer_vacation
+        or _is_weekend(today)
+        or any(date_range.contains(today) for date_range in no_school_ranges)
+    )
     return SchoolDayState(
         school_day=not no_school,
         no_school=no_school,
@@ -136,9 +143,9 @@ def compute_school_day_state(
     )
 
 
-def parse_school_years(value: str) -> list[SchoolYear]:
-    """Parse configured school years from newline-delimited date ranges."""
-    school_years: list[SchoolYear] = []
+def parse_date_ranges(value: str) -> list[DateRange]:
+    """Parse newline-delimited date ranges."""
+    date_ranges: list[DateRange] = []
     for raw_line in value.splitlines():
         line = raw_line.strip()
         if not line:
@@ -146,16 +153,16 @@ def parse_school_years(value: str) -> list[SchoolYear]:
 
         parts = re.split(r"\s*(?:,|to|\.\.)\s*", line, maxsplit=1)
         if len(parts) != 2:
-            raise ValueError(f"Invalid school year range: {line}")
+            raise ValueError(f"Invalid date range: {line}")
 
         start = date.fromisoformat(parts[0])
         end = date.fromisoformat(parts[1])
         if end < start:
-            raise ValueError(f"School year end is before start: {line}")
+            raise ValueError(f"Date range end is before start: {line}")
 
-        school_years.append(SchoolYear(start=start, end=end))
+        date_ranges.append(DateRange(start=start, end=end))
 
-    return school_years
+    return date_ranges
 
 
 def parse_event_patterns(value: str, default: tuple[str, ...]) -> tuple[str, ...]:
@@ -233,8 +240,8 @@ def _current_school_year_boundary(
 
 
 def _configured_school_year_for_day(
-    school_years: list[SchoolYear], today: date
-) -> SchoolYear | None:
+    school_years: list[DateRange], today: date
+) -> DateRange | None:
     for school_year in school_years:
         if school_year.contains(today):
             return school_year

@@ -6,8 +6,8 @@ ICS school-calendar URLs or public Vega community-calendar URLs.
 ## Entities
 
 - `binary_sensor.school_day`: on when school is considered in session.
-- `binary_sensor.no_school`: on when an event matches a no-school pattern, or
-  when the date is a weekend or in summer vacation.
+- `binary_sensor.no_school`: on during a No School date override, when an event
+  matches a no-school pattern, or on weekends and during summer vacation.
 - `binary_sensor.summer_vacation`: on after `Last Day of School` until
   `First Day of School (Students)`, or outside a configured school-year range.
 
@@ -37,9 +37,17 @@ UI.
 
 To edit an existing installation, open **Settings → Devices & services → School
 Day?**, open the entry’s **⋮** menu, and choose **Reconfigure**. You can change
-the calendar URLs, school name, school-year ranges, and all event patterns. The
-form starts with your current settings. Saving reloads the integration and
-updates the existing sensors, so automations retain their entity references.
+the calendar URLs, school name, school-year ranges, event patterns, and No School
+date overrides. The form starts with your current settings. Saving reloads the
+integration and updates the existing sensors, so automations retain their entity
+references.
+
+For family trips or other planned absences, enter one range per line under
+**No School date overrides** in the format `YYYY-MM-DD to YYYY-MM-DD`. Enter the
+first and last days to skip, including both dates. Use the same date twice for a
+single day. The override applies to the School Day and No School sensors and to
+`school_day.check_date`. The Summer Vacation sensor still follows the school
+calendar and school-year ranges. Clear the field to remove all overrides.
 
 ## HACS
 

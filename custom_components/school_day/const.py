@@ -8,6 +8,7 @@ CONF_URLS = "urls"
 CONF_SCHOOL_YEARS = "school_years"
 CONF_NAME = "name"
 CONF_NO_SCHOOL_PATTERNS = "no_school_patterns"
+CONF_NO_SCHOOL_RANGES = "no_school_ranges"
 CONF_LAST_DAY_PATTERNS = "last_day_patterns"
 CONF_FIRST_DAY_PATTERNS = "first_day_patterns"
 
