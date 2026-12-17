@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import voluptuous as vol
 from aiohttp import ClientError
@@ -18,14 +18,15 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .calendar import (
+    DateRange,
     SchoolCalendarEvent,
     SchoolDayPatterns,
     SchoolDayState,
-    SchoolYear,
     compute_school_day_state,
     parse_ics_calendar,
 )
@@ -38,6 +39,7 @@ from .const import (
     CONF_FIRST_DAY_PATTERNS,
     CONF_LAST_DAY_PATTERNS,
     CONF_NO_SCHOOL_PATTERNS,
+    CONF_NO_SCHOOL_RANGES,
     CONF_SCHOOL_YEARS,
     CONF_URLS,
     DEFAULT_FIRST_DAY_PATTERNS,
@@ -100,6 +102,7 @@ async def _async_handle_check_date(call: ServiceCall) -> ServiceResponse:
         target_date,
         coordinator.school_years,
         coordinator.patterns,
+        no_school_ranges=coordinator.no_school_ranges,
     )
 
     return {
@@ -117,8 +120,9 @@ class SchoolDayCoordinator(DataUpdateCoordinator[SchoolDayState]):
         self,
         hass: HomeAssistant,
         urls: list[str],
-        school_years: list[SchoolYear],
+        school_years: list[DateRange],
         patterns: SchoolDayPatterns,
+        no_school_ranges: tuple[DateRange, ...] = (),
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -135,14 +139,29 @@ class SchoolDayCoordinator(DataUpdateCoordinator[SchoolDayState]):
         }
         self.school_years = school_years
         self.patterns = patterns
+        self.no_school_ranges = no_school_ranges
         self.events: list[SchoolCalendarEvent] = []
 
     async def _async_update_data(self) -> SchoolDayState:
         all_events = await self.async_fetch_events_for_date(dt_util.now().date())
         self.events = all_events
         return compute_school_day_state(
-            all_events, dt_util.now().date(), self.school_years, self.patterns
+            all_events,
+            dt_util.now().date(),
+            self.school_years,
+            self.patterns,
+            no_school_ranges=self.no_school_ranges,
         )
+
+    async def async_refresh_at_override_boundary(self, now: datetime) -> None:
+        """Refresh at local midnight when an override starts or ends."""
+        today = now.date()
+        yesterday = today - timedelta(days=1)
+        if any(
+            today == date_range.start or yesterday == date_range.end
+            for date_range in self.no_school_ranges
+        ):
+            await self.async_request_refresh()
 
     async def async_fetch_events_for_date(
         self, anchor_date: date
@@ -195,12 +214,19 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up School Day from a config entry."""
     school_years = [
-        SchoolYear(
+        DateRange(
             start=date.fromisoformat(item["start"]),
             end=date.fromisoformat(item["end"]),
         )
         for item in entry.data.get(CONF_SCHOOL_YEARS, [])
     ]
+    no_school_ranges = tuple(
+        DateRange(
+            start=date.fromisoformat(item["start"]),
+            end=date.fromisoformat(item["end"]),
+        )
+        for item in entry.data.get(CONF_NO_SCHOOL_RANGES, [])
+    )
     patterns = SchoolDayPatterns(
         no_school=tuple(
             entry.data.get(CONF_NO_SCHOOL_PATTERNS, DEFAULT_NO_SCHOOL_PATTERNS)
@@ -211,7 +237,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
     )
     coordinator = SchoolDayCoordinator(
-        hass, entry.data[CONF_URLS], school_years, patterns
+        hass, entry.data[CONF_URLS], school_years, patterns, no_school_ranges
     )
     await coordinator.async_config_entry_first_refresh()
 
@@ -228,6 +254,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if no_school_ranges:
+        entry.async_on_unload(
+            async_track_time_change(
+                hass,
+                coordinator.async_refresh_at_override_boundary,
+                hour=0,
+                minute=0,
+                second=0,
+            )
+        )
     return True
 
 

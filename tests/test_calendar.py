@@ -33,12 +33,12 @@ def _load_calendar_module():
 
 
 calendar = _load_calendar_module()
-SchoolYear = calendar.SchoolYear
+DateRange = calendar.DateRange
 SchoolDayPatterns = calendar.SchoolDayPatterns
 compute_school_day_state = calendar.compute_school_day_state
 parse_event_patterns = calendar.parse_event_patterns
 parse_ics_calendar = calendar.parse_ics_calendar
-parse_school_years = calendar.parse_school_years
+parse_date_ranges = calendar.parse_date_ranges
 vega = sys.modules["custom_components.school_day.vega"]
 VegaCalendarAdapter = vega.VegaCalendarAdapter
 is_vega_community_url = vega.is_vega_community_url
@@ -131,7 +131,7 @@ END:VCALENDAR
 
 
 def test_configured_school_year_fills_missing_calendar_boundaries() -> None:
-    school_years = [SchoolYear(date(2026, 8, 12), date(2027, 5, 21))]
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
 
     summer = compute_school_day_state([], date(2026, 7, 1), school_years)
     school = compute_school_day_state([], date(2026, 9, 1), school_years)
@@ -143,7 +143,7 @@ def test_configured_school_year_fills_missing_calendar_boundaries() -> None:
 
 
 def test_weekend_inside_configured_school_year_is_not_school_day() -> None:
-    school_years = [SchoolYear(date(2026, 8, 12), date(2027, 5, 21))]
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
 
     saturday = compute_school_day_state([], date(2026, 9, 5), school_years)
     sunday = compute_school_day_state([], date(2026, 9, 6), school_years)
@@ -157,7 +157,7 @@ def test_weekend_inside_configured_school_year_is_not_school_day() -> None:
 
 
 def test_weekday_inside_configured_school_year_remains_school_day() -> None:
-    school_years = [SchoolYear(date(2026, 8, 12), date(2027, 5, 21))]
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
 
     state = compute_school_day_state([], date(2026, 9, 7), school_years)
 
@@ -176,7 +176,7 @@ END:VEVENT
 END:VCALENDAR
 """
     )
-    school_years = [SchoolYear(date(2026, 8, 12), date(2027, 5, 21))]
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
 
     state = compute_school_day_state(events, date(2026, 7, 1), school_years)
 
@@ -195,7 +195,7 @@ END:VEVENT
 END:VCALENDAR
 """
     )
-    school_years = [SchoolYear(date(2026, 8, 12), date(2027, 5, 21))]
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
 
     state = compute_school_day_state(events, date(2026, 8, 12), school_years)
 
@@ -204,17 +204,42 @@ END:VCALENDAR
     assert state.configured_school_year == "2026-08-12..2027-05-21"
 
 
-def test_parse_school_years_accepts_multiple_range_separators() -> None:
-    school_years = parse_school_years(
+def test_parse_date_ranges_accepts_multiple_range_separators() -> None:
+    school_years = parse_date_ranges(
         """2025-08-12 to 2026-05-22
 2026-08-13,2027-05-21
 """
     )
 
     assert school_years == [
-        SchoolYear(date(2025, 8, 12), date(2026, 5, 22)),
-        SchoolYear(date(2026, 8, 13), date(2027, 5, 21)),
+        DateRange(date(2025, 8, 12), date(2026, 5, 22)),
+        DateRange(date(2026, 8, 13), date(2027, 5, 21)),
     ]
+
+
+def test_no_school_override_includes_both_dates_and_ends_automatically() -> None:
+    overrides = (DateRange(date(2027, 3, 2), date(2027, 3, 23)),)
+    for day, no_school in (
+        (date(2027, 3, 1), False),
+        (date(2027, 3, 2), True),
+        (date(2027, 3, 10), True),
+        (date(2027, 3, 23), True),
+        (date(2027, 3, 24), False),
+    ):
+        state = compute_school_day_state([], day, no_school_ranges=overrides)
+        assert state.no_school is no_school
+        assert state.school_day is not no_school
+        assert not state.summer_vacation
+
+
+def test_no_school_override_keeps_summer_vacation_state() -> None:
+    day = date(2027, 7, 1)
+    school_years = [DateRange(date(2026, 8, 12), date(2027, 5, 21))]
+    state = compute_school_day_state(
+        [], day, school_years, no_school_ranges=(DateRange(day, day),)
+    )
+    assert state.no_school
+    assert state.summer_vacation
 
 
 def test_custom_no_school_pattern_marks_no_school_day() -> None:
